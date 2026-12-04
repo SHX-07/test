@@ -1,0 +1,419 @@
+=====================================================================
+ LINK PREDICTION: 50 CODE-MODIFICATION QUESTIONS
+=====================================================================
+Base file: link_prediction.py (Jaccard + Katz, no graph libraries).
+Every question changes EXISTING logic. None asks for a new feature.
+'Touch' names the functions you should need to edit.
+
+=====================================================================
+ MEDIUM DIFFICULTY  (Q1 - Q25)
+=====================================================================
+
+Q1. Dice coefficient instead of Jaccard
+    Touch: calculate_jaccard
+    Task: Replace Jaccard's Coefficient with the Sorensen-Dice coefficient
+          2|G(v1) n G(v2)| / (|G(v1)| + |G(v2)|). Do not build the union
+          set. Return 0.0 when both degrees are 0.
+    Think: Will the top-50 ranking change compared with JC? Why or why
+           not?
+
+Q2. Intersection by scanning the smaller set
+    Touch: calculate_jaccard
+    Task: Rewrite calculate_jaccard so it never builds G(v1) u G(v2).
+          Count the intersection by scanning only the smaller neighbor
+          set, and get the union size by inclusion-exclusion.
+    Think: Which operation was the cost driver in the original, and what
+           is the cost per pair now?
+
+Q3. Undefined Jaccard is skipped, not scored 0
+    Touch: calculate_jaccard, calculate_all_jaccard_scores
+    Task: When the union is empty, JC must be undefined (None). Such a
+          candidate must be left out of the scores dict instead of being
+          scored 0.
+    Think: With this loader, can the union ever be empty?
+
+Q4. Ignore hub neighbors in the intersection
+    Touch: calculate_jaccard
+    Task: A common neighbor z counts toward the intersection only if d(z)
+          <= HUB_DEGREE (use 50). The union stays unchanged.
+    Think: Can any score go up compared with the original JC? Which pairs
+           lose the most?
+
+Q5. Resource-allocation intersection
+    Touch: calculate_jaccard
+    Task: Replace |G(v1) n G(v2)| in the numerator by the sum of 1/d(z)
+          over the common neighbors z. Keep |G(v1) u G(v2)| as the
+          denominator.
+    Think: Is the result still bounded by 1? Can a division by zero occur
+           in 1/d(z)?
+
+Q6. Exact Jaccard with fractions
+    Touch: calculate_jaccard, write_results
+    Task: Compute JC as an exact fractions.Fraction so ties are decided
+          exactly. Ranking must use the Fractions. The output file must
+          still print 10-decimal floats.
+    Think: Could exact arithmetic ever give a different top-50 than float
+           division here? Argue using the size of the denominators.
+
+Q7. Round-then-rank with stable order
+    Touch: rank_edges, main
+    Task: Make rank_edges treat scores equal up to 10 decimals as ties,
+          and keep tied edges in candidate order (the order they were
+          generated) with no extra key. main must build both score dicts
+          in candidate order.
+    Think: Why is the Katz dict NOT in candidate order in the current
+           code?
+
+Q8. Keep all ties at the cutoff
+    Touch: rank_edges
+    Task: If the k-th and (k+1)-th edges have the same score, rank_edges
+          must return every edge tied with the k-th one (so more than k
+          edges may come back). Guard k <= 0.
+    Think: Does the header line written by write_results still tell the
+           truth?
+
+Q9. Max-normalized scores in the output
+    Touch: write_results
+    Task: write_results prints each score divided by the top-ranked score,
+          so the first line is 1.0. Handle a list whose top score is 0
+          safely. Ranking is untouched.
+    Think: Does the order of lines change? What should the column name
+           say?
+
+Q10. Tolerant file parsing
+    Touch: load_graph
+    Task: load_graph must skip blank lines and lines starting with '#' or
+          '%', accept commas or whitespace as separators, ignore lines
+          with fewer than two fields, and skip lines whose first two
+          fields are not integers.
+    Think: What kind of data problem does this hide silently?
+
+Q11. Keep edges at or above the mean weight
+    Touch: load_graph
+    Task: Keep an edge only if its weight is >= the mean weight of all
+          non-loop lines in the file. This needs two passes over the data.
+          Vertices must come only from kept edges.
+    Think: Which statistic from the first pass is needed, and why can't a
+           single pass decide?
+
+Q12. Summed duplicate weights
+    Touch: load_graph
+    Task: If an unordered pair appears on several lines, add the weights.
+          Keep the pair only if the total is >= 5. Apply the (min, max)
+          form before summing so (a, b) and (b, a) are the same pair.
+    Think: When does this give exactly the same graph as a plain "w >= 5"
+           filter?
+
+Q13. Single-pass low-degree removal
+    Touch: load_graph
+    Task: After loading, remove every vertex whose degree in the loaded
+          graph is < 10, together with its edges. Do it in ONE pass (do
+          not repeat on the reduced graph). A vertex left with no edges
+          must not stay in V.
+    Think: After the pass, can a remaining vertex have degree < 10? How
+           must V be recomputed?
+
+Q14. Allow self-loops
+    Touch: load_graph, degree
+    Task: Stop discarding i == j. A loop adds the vertex to its own
+          neighbor set (once). degree() must count a loop twice. Candidate
+          generation stays over distinct pairs.
+    Think: Does a loop at u change JC(u, v) for a non-adjacent v? Does it
+           change Katz, and for which path lengths?
+
+Q15. Candidates only among vertices of degree >= 20
+    Touch: generate_nonexistent_edges, main
+    Task: Candidate generation only considers pairs where both endpoints
+          have degree >= 20 (measured in the full graph). Katz walks still
+          use the whole graph.
+    Think: Why must the degree filter run before the double loop? Why is
+           it wrong to delete low-degree vertices from the graph instead?
+
+Q16. Lazy candidate generation
+    Touch: generate_nonexistent_edges, main
+    Task: Make generate_nonexistent_edges a generator and never keep the
+          full candidate list. main must still print |U - E| and both
+          scorers must still see every candidate.
+    Think: Why does a generator break the current main?
+
+Q17. Katz over l = 3..5 with beta = 0.05 and early stop
+    Touch: constants, _propagate_walk_counts
+    Task: Change the Katz settings to l = 3..5 and beta = 0.05, and make
+          the propagation stop as soon as the walk frontier becomes empty.
+    Think: Can the frontier become empty for a non-isolated source in an
+           undirected graph?
+
+Q18. Explicit per-length weights
+    Touch: calculate_katz_for_source, calculate_all_katz_scores
+    Task: Replace beta^l by the table {2: 0.2, 3: 0.1, 4: 0.05, 5: 0.02,
+          6: 0.01}. beta is no longer a parameter, and the range of l must
+          come from the table.
+    Think: Which signatures change, and what happens to main?
+
+Q19. Accurate summation with fsum
+    Touch: calculate_katz_for_source
+    Task: Collect each vertex's Katz contributions (one per length) in a
+          list and combine them with math.fsum instead of repeated +=.
+    Think: Can this change which edges tie? Is the difference visible at
+           10 decimals?
+
+Q20. Walks that never return to the source
+    Touch: _propagate_walk_counts
+    Task: Count only walks that never step back onto the source vertex.
+          Everything else (lengths, weights, output) stays the same.
+    Think: For a non-adjacent pair, which of the terms l = 2 and l = 3 are
+           unaffected, and why?
+
+Q21. Break ties by number of common neighbors
+    Touch: rank_edges, main
+    Task: When two edges have the same score, rank_edges must prefer the
+          one whose endpoints share more common neighbors, then the
+          smaller v1, then the smaller v2. rank_edges receives adjacency
+          as an extra argument.
+    Think: Can equal Jaccard scores come from different intersection
+           sizes? Give an example.
+
+Q22. Disjoint shortcut
+    Touch: calculate_jaccard
+    Task: Return 0.0 immediately when G(v1) and G(v2) are disjoint (use
+          isdisjoint). Otherwise compute the ratio normally. The explicit
+          "empty union" guard must disappear.
+    Think: Why is the guard unnecessary now?
+
+Q23. Laplace-smoothed Jaccard
+    Touch: calculate_jaccard
+    Task: Use (|G(v1) n G(v2)| + 1) / (|G(v1) u G(v2)| + 2).
+    Think: Is the new ranking a monotone transform of the old one? Can a
+           pair with no common neighbors outrank a pair that has some?
+
+Q24. Minimum evidence for Jaccard
+    Touch: calculate_jaccard
+    Task: JC must be 0.0 unless the two endpoints share at least
+          MIN_COMMON = 3 common neighbors.
+    Think: How can you tell, using only your existing Jaccard.txt, whether
+           the top-50 can change?
+
+Q25. Memory-lean propagation
+    Touch: _propagate_walk_counts, calculate_katz_for_source, count_paths
+    Task: Merge _propagate_walk_counts into calculate_katz_for_source so
+          only the current level is kept and scores are accumulated on the
+          fly. count_paths must keep working.
+    Think: What is the peak number of stored dictionaries per source
+           before and after?
+
+=====================================================================
+ HIGH DIFFICULTY  (Q26 - Q50)
+=====================================================================
+
+Q26. Sorted-list adjacency with merge-based Jaccard
+    Touch: build_adjacency_list, calculate_jaccard
+    Task: Store adjacency[v] as a sorted list instead of a set. Rewrite
+          calculate_jaccard as a two-pointer merge with no set operations.
+    Think: Which other functions use adjacency, and do they still work
+           with lists? What is the per-pair cost compared with sets?
+
+Q27. Weighted Jaccard
+    Touch: load_graph, build_adjacency_list, calculate_jaccard
+    Task: Use the weight column. E becomes a dict {(u, v): w} (repeated
+          pairs add up) and adjacency[v] becomes {neighbor: w}. Use JC =
+          sum over x of min(w(v1,x), w(v2,x)) / sum over x of max(...),
+          for x in G(v1) u G(v2) (missing weight = 0).
+    Think: Which existing code breaks and which keeps working because of
+           how Python treats dicts?
+
+Q28. Two-hop neighborhood Jaccard
+    Touch: calculate_all_jaccard_scores (and a helper)
+    Task: Define G2(v) = all vertices within distance 1 or 2 of v,
+          excluding v itself, and compute JC on G2 sets. Build each G2
+          once per vertex, not once per pair.
+    Think: In a graph with 327 vertices and average degree about 36, what
+           happens to the score spread?
+
+Q29. Streaming top-K Jaccard
+    Touch: calculate_all_jaccard_scores -> top_k_jaccard, main
+    Task: Do not build the dict of ~47,000 Jaccard scores. Stream over the
+          candidates and keep only the k best with a heap (standard
+          library). Tie-break: larger score first, then smaller v1, then
+          smaller v2.
+    Think: How does the tie-break interact with a min-heap of tuples?
+
+Q30. Directed graph
+    Touch: load_graph, build_adjacency_list, generate_nonexistent_edges, calculate_all_katz_scores
+    Task: Treat each line "i j w" as an arc i -> j. E stores ordered
+          pairs, adjacency[v] holds out-neighbors, candidates are ordered
+          pairs (u, v), u != v, with (u, v) not in E, Jaccard uses out-
+          neighbor sets, and Katz counts directed walks. Fix everything
+          that assumed u < v.
+    Think: How large is |U - E| now? Will JC(u, v) and JC(v, u) tie?
+
+Q31. Weighted Katz
+    Touch: _propagate_walk_counts (assumes the weighted adjacency of Q27)
+    Task: Assume adjacency[v] = {neighbor: weight} as in Q27. A walk's
+          weight is the product of its edge weights, and the Katz score
+          uses the summed walk weights instead of walk counts.
+    Think: With weights bigger than 1, is beta = 0.1 still a sensible
+           choice? What does the score scale with?
+
+Q32. Random-walk (transition-probability) propagation
+    Touch: _propagate_walk_counts, calculate_all_katz_scores
+    Task: Replace walk counts by walk probabilities: each step splits a
+          vertex's mass equally among its neighbors. The final pair score
+          must still be symmetric, without running a second propagation
+          for the reverse direction.
+    Think: Is P_l(u, v) = P_l(v, u)? What identity lets you symmetrize
+           using degrees only?
+
+Q33. Katz that cannot pass through hubs
+    Touch: _propagate_walk_counts
+    Task: Walks may END on a high-degree vertex (degree > HUB_DEGREE = 60)
+          but may not continue through one, except that the starting
+          vertex may of course leave itself.
+    Think: Which candidate edges are affected most? Does a hub as the
+           source still work?
+
+Q34. List-based Katz with compact ids
+    Touch: calculate_all_katz_scores
+    Task: Relabel vertices to 0..n-1 inside calculate_all_katz_scores and
+          run the propagation on plain lists (no dicts). Map the ids back
+          in the returned dict. Results must match the original.
+    Think: Where do the savings come from, and what could go wrong if
+           vertex ids are not contiguous?
+
+Q35. Level-synchronous Katz for all sources
+    Touch: calculate_all_katz_scores
+    Task: Instead of one propagation per source, compute W_l for all
+          sources together with the recurrence W_l[s][t] = sum over
+          neighbors nb of s of W_(l-1)[nb][t]. Keep only two levels in
+          memory. Results must equal the original.
+    Think: Why is this recurrence correct? What is the cost per level?
+
+Q36. Candidates at shortest distance exactly 3
+    Touch: generate_nonexistent_edges, main
+    Task: The candidate set U - E contains only pairs whose shortest-path
+          distance is exactly 3. Use a BFS to depth 3 from each vertex; do
+          not build all pairs first. Each pair must appear once as (u, v)
+          with u < v.
+    Think: What will the Jaccard file look like for these pairs, and can
+           the candidate set be empty here?
+
+Q37. Iterative k-core pruning
+    Touch: main (plus a helper)
+    Task: Before scoring, prune the graph to its 20-core: repeatedly
+          remove vertices of degree < 20 (degrees recomputed after each
+          removal) until none remain. Rebuild V, E and adjacency from the
+          core.
+    Think: Why is this different from Q13's single pass? How do you avoid
+           re-scanning the whole graph after each removal?
+
+Q38. Largest connected component only
+    Touch: main (plus a helper)
+    Task: Restrict the graph to its largest connected component (find it
+          with an iterative DFS/BFS). V, E and adjacency must all be
+          rebuilt from it before candidates are generated.
+    Think: If the graph is already connected, which outputs change? If
+           not, what happens to pairs in different components?
+
+Q39. Bitset Jaccard
+    Touch: calculate_all_jaccard_scores
+    Task: Represent each neighbor set as a Python int bitmask over compact
+          vertex positions, and compute intersection and union sizes with
+          bit operations and bit counting. Do not use set operations
+          inside the pair loop.
+    Think: What Python version does int.bit_count need, and what is the
+           fallback?
+
+Q40. Convergent Katz with adaptive length
+    Touch: calculate_katz_for_source, calculate_all_katz_scores, BETA
+    Task: Drop the fixed upper length 6. Use beta = 0.005 and keep adding
+          longer walk lengths until the largest possible contribution at
+          that length, beta^l * max walk count, drops below 1e-12. Refuse
+          to run if convergence is not guaranteed.
+    Think: Why does the original code truncate at l = 6 instead of summing
+           the full series? What simple sufficient condition guarantees
+           convergence?
+
+Q41. Katz over shortest paths only
+    Touch: calculate_katz_for_source
+    Task: Count only SHORTEST paths: a pair at distance d (min_length <= d
+          <= max_length) scores beta^d * (number of shortest paths between
+          them). Pairs outside that distance range score 0. Use a BFS that
+          counts shortest paths.
+    Think: What does the score of a distance-2 pair reduce to? What does
+           this do to the ranking in a dense graph?
+
+Q42. Inverted-index Jaccard
+    Touch: calculate_all_jaccard_scores
+    Task: Do not intersect sets pair by pair. For every vertex w, add 1 to
+          a counter of each pair of w's neighbors (this builds all
+          intersection sizes at once). Get the union size as d(u) + d(v) -
+          intersection. Pairs not in the counter have intersection 0.
+    Think: What is the cost compared with the pairwise version?
+
+Q43. Symmetric-normalized walks
+    Touch: _propagate_walk_counts
+    Task: Propagate with the symmetric normalized adjacency D^(-1/2) A
+          D^(-1/2): moving from node to neighbor multiplies the mass by 1
+          / sqrt(d(node) * d(neighbor)). Keep l = 2..6 and beta = 0.1.
+    Think: Is the pair score symmetric, so that the "v > source" shortcut
+           stays valid? What happens to the scale of the scores, and does
+           beta = 0.1 still make the series safe?
+
+Q44. Horner evaluation of Katz
+    Touch: calculate_katz_for_source
+    Task: Evaluate sum over l = m..M of beta^l A^l e_s with Horner's
+          scheme: first r = sum over j = 0..M-m of (beta A)^j e_s using r
+          <- e_s + beta * A r repeated M-m times, then multiply by A
+          exactly m times and by beta^m. Only one vector is alive at any
+          time.
+    Think: How many multiplications by A are performed in total, and how
+           does this compare with the original?
+
+Q45. Walk counting over the edge list
+    Touch: _propagate_walk_counts, calculate_katz_for_source, calculate_all_katz_scores, main
+    Task: Replace the adjacency-list propagation by one that loops over
+          the undirected edge list: for each edge (a, b), mass at a flows
+          to b and mass at b flows to a. These functions take edge_list
+          instead of adjacency.
+    Think: How does the cost per level compare with the adjacency version,
+           level by level?
+
+Q46. Simple paths up to length 4, iterative DFS
+    Touch: MAX_PATH_LENGTH, _propagate_walk_counts (replace), its two callers
+    Task: Count simple paths (no repeated vertex) instead of walks, with l
+          = 2..4. Use an explicit stack (an iterator per level) instead of
+          recursion, and keep a set of vertices currently on the path.
+    Think: Why can the walk DP not be reused? Estimate the number of steps
+           per source on this graph.
+
+Q47. Fused single-pass main
+    Touch: main
+    Task: Restructure main so there is one loop over sources. For each
+          source compute its Katz vector once, then for each candidate
+          (source, v) with v > source compute JC too. Keep only the top k
+          of each score with heaps. No score dicts, no candidate list.
+    Think: How does memory change, and why can the tie order in the output
+           differ from the original?
+
+Q48. Candidates grouped by source
+    Touch: generate_nonexistent_edges, calculate_all_jaccard_scores, calculate_all_katz_scores, main
+    Task: Make generate_nonexistent_edges return a dict {u: [v, ...]}
+          (only v > u, only non-edges). Both scorers consume this dict.
+          calculate_all_katz_scores must return scores for candidates
+          only, so main no longer needs the filter or the zero-fill.
+    Think: Which lines of main disappear, and why is grouping by source
+           natural for Katz?
+
+Q49. Adamic-Adar-weighted walks
+    Touch: _propagate_walk_counts
+    Task: Every INTERMEDIATE vertex z of a walk multiplies its weight by 1
+          / ln(max(d(z), 2)). The start and the end vertex are not
+          weighted. Keep l = 2..6 and beta = 0.1.
+    Think: Is the pair score still symmetric? Why max(d, 2)?
+
+Q50. Exact integer Katz
+    Touch: calculate_katz_for_source, calculate_all_katz_scores, main
+    Task: Use beta = 1/10 exactly. Compute scores as Python ints scaled by
+          10^MAX_PATH_LENGTH (weight of length l is 10^(MAX-l)). Rank the
+          ints, and divide by the scale only when writing the result.
+    Think: Why are ties exact now? What is the largest value the ints can
+           reach, and is that a problem?
