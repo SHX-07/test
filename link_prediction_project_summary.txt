@@ -1,0 +1,69 @@
+=====================================================================
+ PROJECT SUMMARY: link_prediction.py
+=====================================================================
+
+What it does:
+  Reads a graph, scores every missing edge with Jaccard's Coefficient
+  and Katz's score, and writes the top 50 of each to Jaccard.txt and
+  Katz.txt. No graph libraries are used.
+
+
+---------------------------------------------------------------------
+LOADING AND SETUP
+---------------------------------------------------------------------
+load_graph
+  Reads "i j w" lines and returns the vertex set V and the edge set E.
+  Ignores weights and self-loops, and stores each edge as (min, max).
+
+build_adjacency_list
+  Builds adjacency[v] as the set of v's neighbors.
+
+degree
+  Returns the number of neighbors of a vertex.
+
+generate_nonexistent_edges
+  Returns every pair of vertices that is not already an edge (U - E).
+
+
+---------------------------------------------------------------------
+JACCARD
+---------------------------------------------------------------------
+calculate_jaccard
+  Returns |common neighbors| / |all neighbors of either vertex| for one
+  pair, or 0 if the union is empty.
+
+calculate_all_jaccard_scores
+  Runs calculate_jaccard on every candidate edge.
+
+
+---------------------------------------------------------------------
+KATZ
+---------------------------------------------------------------------
+_propagate_walk_counts
+  For one source, counts walks of length 1 to 6 to every other vertex
+  by repeated propagation along the adjacency list.
+
+count_paths
+  Returns the number of walks of a given length between two vertices.
+  A helper for testing.
+
+calculate_katz_for_source
+  Sums beta^l * walk count for l = 2..6 for every vertex reachable
+  from one source.
+
+calculate_all_katz_scores
+  Runs the above for every source and stores each pair once (u < v).
+
+
+---------------------------------------------------------------------
+RANKING AND OUTPUT
+---------------------------------------------------------------------
+rank_edges
+  Sorts edges by score, highest first, and keeps the top k.
+
+write_results
+  Writes "rank, v1, v2, score" lines to a text file.
+
+main
+  Runs the whole pipeline: load, build candidates, score with Jaccard
+  and Katz, rank, and write both files.
